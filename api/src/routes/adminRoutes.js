@@ -3,7 +3,7 @@ const router = express.Router();
 const pool = require("../config/db");
 const auth = require("../middlewares/authMiddleware");
 const admin = require("../middlewares/adMiddleware");
-const { upload } = require("../models/productModel");
+const { upload , saveImage } = require("../models/productModel");
 const { setFreeDelivery } = require("../services/settingsStore");
 
 // GET /api/admin/orders
@@ -84,11 +84,15 @@ router.post("/products", auth, admin, async (req, res) => {
 });
 
 // POST /api/admin/upload
-router.post("/upload", auth, admin, upload.single("image"), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: "NO_FILE" });
+router.post("/upload", auth, admin, upload.single("image"), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "NO_FILE" });
+  try {
+    const image_url = await saveImage(req.file);
+    res.status(201).json({ image_url });
+  } catch (err) {
+    console.error("ADMIN upload error:", err);
+    res.status(500).json({ error: "UPLOAD_ERROR" });
   }
-  res.status(201).json({ image_url: `/images/${req.file.filename}` });
 });
 
 

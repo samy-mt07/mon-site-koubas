@@ -4,32 +4,48 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
+const { S3Client, PutObjectCommand } = require("@aws-sdk/client-s3");
 
+const IS_PROD = process.env.NODE_ENV === "production";
 const IMAGES_DIR = path.join(__dirname, "../../../front/public/images");
+const s3 = new S3Client({ region: "us-east-1" });
+const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
 
-if (!fs.existsSync(IMAGES_DIR)) {
+if (!IS_PROD && !fs.existsSync(IMAGES_DIR)) {
   fs.mkdirSync(IMAGES_DIR, { recursive: true });
 }
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, IMAGES_DIR),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    const uniqueName = `${crypto.randomUUID()}${ext}`;
-    cb(null, uniqueName);
-  },
-});
-
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (!file.mimetype.startsWith("image/")) {
+    if (!ALLOWED.includes(file.mimetype)) {
       return cb(new Error("INVALID_FILE_TYPE"));
     }
     cb(null, true);
   },
 });
+
+// Prod: S3 (/uploads/...). Dev: local folder (/images/...), as before.
+async function saveImage(file) {
+  const ext = path.extname(file.originalname).toLowerCase();
+  const name = `${crypto.randomUUID()}${ext}`;
+  if (!IS_PROD) {
+    fs.writeFileSync(path.join(IMAGES_DIR, name), file.buffer);
+    return `/images/${name}`;
+  }
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: "aurassens-frontend",
+      Key: `uploads/${name}`,
+      Body: file.buffer,
+      ContentType: file.mimetype,
+      CacheControl: "public, max-age=31536000, immutable",
+    })
+  );
+  return `/uploads/${name}`;
+}
+
 // Diminue le stock d'un produit (si assez de stock)
 async function decreaseStock(productId, quantity, client = pool) {
   const query = `
@@ -47,4 +63,5 @@ async function decreaseStock(productId, quantity, client = pool) {
 module.exports = {
   decreaseStock,
   upload,
+  saveImage,
 };
