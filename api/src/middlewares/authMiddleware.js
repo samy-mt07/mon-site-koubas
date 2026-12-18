@@ -22,7 +22,6 @@ async function authMiddleware(req, res, next) {
     }
 
     // DEBUG SI TU VEUX VOIR CE QUI ARRIVE :
-    console.log("🔎 authMiddleware, req.user =", user);
 
     delete user.password_hash;
     delete user.verification_code;
