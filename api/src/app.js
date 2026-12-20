@@ -15,6 +15,7 @@ const settingsRoutes = require("./routes/settingsRoutes");
 const app = express();
 const path = require("path");
 
+app.set("trust proxy", 2);
 app.use(cors());
 app.use(passport.initialize());
 app.use(
